@@ -1,11 +1,15 @@
-@import "tailwindcss";
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-@theme {
-  --color-primary: #0ea5e9;
-  --color-primary-hover: #0284c7;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
-  --color-success: #22c55e;
+@layer base {
+  :root {
+    --color-primary: #0ea5e9;
+    --color-primary-hover: #0284c7;
+    --color-danger: #ef4444;
+    --color-warning: #f59e0b;
+    --color-success: #22c55e;
+  }
 }
 
 @layer base {

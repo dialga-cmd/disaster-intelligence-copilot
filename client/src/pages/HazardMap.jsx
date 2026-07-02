@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { MapContainer, TileLayer, Marker, Popup, LayerGroup, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Search, Filter, AlertTriangle, MapPin, Loader2, RefreshCw, Info } from 'lucide-react'
+import { Search, Filter, AlertTriangle, MapPin, Loader2, RefreshCw, Info, Globe } from 'lucide-react'
 import { HazardEventService } from '../services/hazardEvents'
-import { HazardMarker } from '../components/HazardMarker'
+import { HazardMarker, CitizenReportMarker } from '../components/HazardMarker'
 import { EventSidePanel } from '../components/EventSidePanel'
 import { LoadingSpinner } from '../components/ui/LoadingSpinner'
 import { formatDistanceToNow, format } from 'date-fns'
@@ -33,45 +34,38 @@ const HAZARD_COLORS = {
   default: 'surface',
 }
 
-function MapComponent({ events, selectedEvent, onEventClick, filters, reports, selectedReport, onReportClick }) {
-  const mapRef = useRef(null)
-  const [map, setMap] = useState(null)
-
+function MapFixer() {
+  const map = useMap()
   useEffect(() => {
-    if (mapRef.current && mapRef.current.leafletElement) {
-      setMap(mapRef.current.leafletElement)
-    }
-  }, [])
+    const timer = setTimeout(() => {
+      map.invalidateSize()
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [map])
+  return null
+}
 
-  useEffect(() => {
-    if (map && selectedEvent) {
-      const { geometry } = selectedEvent
-      if (geometry?.coordinates) {
-        const [lon, lat] = geometry.coordinates
-        map.setView([lat, lon], 10, { animate: true })
-      }
-    }
-  }, [map, selectedEvent])
+
+function MapComponent({ events, selectedEvent, onEventClick, filters, reports, selectedReport, onReportClick, mapRef }) {
 
   return (
     <MapContainer
       ref={mapRef}
       center={[20, 0]}
-      zoom={2}
-      className="h-full w-full rounded-xl"
-      zoomControl={false}
+      zoom={3}
+      minZoom={2}
+      maxZoom={18}
+      worldCopyJump={false}
+      className="w-full h-full rounded-xl z-0"
+      zoomControl={true}
       attributionControl={false}
     >
+      <MapFixer />
       <TileLayer
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         maxZoom={19}
-      />
-      <TileLayer
-        url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-        attribution='&copy; <a href="https://opentopomap.org">OpenTopoMap</a> contributors'
-        maxZoom={17}
-        opacity={0.3}
+        noWrap={true}
       />
       
       <LayerGroup>
@@ -87,18 +81,12 @@ function MapComponent({ events, selectedEvent, onEventClick, filters, reports, s
 
       <LayerGroup>
         {reports.map((report) => (
-          <Marker
+          <CitizenReportMarker
             key={report.id}
-            position={[report.location.lat, report.location.lng]}
-            onClick={() => onReportClick(report)}
-          >
-            <div
-              className={cn(
-                'w-4 h-4 rounded-full border-2 border-white shadow-lg transition-transform hover:scale-110',
-                `bg-${HAZARD_COLORS[report.urgency] || 'surface'}-500`
-              )}
-            />
-          </Marker>
+            report={report}
+            isSelected={selectedReport?.id === report.id}
+            onClick={onReportClick}
+          />
         ))}
       </LayerGroup>
 
@@ -106,7 +94,7 @@ function MapComponent({ events, selectedEvent, onEventClick, filters, reports, s
         <div className="m-2 flex flex-col gap-2">
           <button
             className="btn-secondary p-2"
-            onClick={() => map?.setView([20, 0], 2)}
+            onClick={() => mapRef.current?.setView([20, 0], 2)}
             title="Reset view"
             aria-label="Reset map view"
           >
@@ -114,7 +102,7 @@ function MapComponent({ events, selectedEvent, onEventClick, filters, reports, s
           </button>
           <button
             className="btn-secondary p-2"
-            onClick={() => map?.locate({ setView: true, maxZoom: 12 })}
+            onClick={() => mapRef.current?.locate({ setView: true, maxZoom: 12 })}
             title="Locate me"
             aria-label="Locate me on map"
           >
@@ -127,6 +115,8 @@ function MapComponent({ events, selectedEvent, onEventClick, filters, reports, s
 }
 
 export function HazardMap() {
+  const navigate = useNavigate()
+  const mapRef = useRef(null)
   const [events, setEvents] = useState([])
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
@@ -188,6 +178,24 @@ export function HazardMap() {
     setSidePanelOpen(true)
   }
 
+  const handleCenterMap = useCallback((item) => {
+    const mapInstance = mapRef.current
+    if (!mapInstance) return
+    const coords = item.geometry?.coordinates
+      ? [item.geometry.coordinates[1], item.geometry.coordinates[0]]
+      : item.location?.lat
+        ? [item.location.lat, item.location.lng]
+        : null
+    if (coords) mapInstance.flyTo(coords, 8, { animate: true, duration: 2.5, easeLinearity: 0.1 })
+  }, [])
+
+  const handleGetGuidance = useCallback((item, isReport) => {
+    const topic = isReport
+      ? `${item.type} disaster - ${item.description?.slice(0, 80)}`
+      : item.title
+    navigate(`/copilot?q=${encodeURIComponent(`What should I do during a ${topic}?`)}`)
+  }, [navigate])
+
   const filteredEvents = events.filter((event) => {
     if (filters.hazardTypes.length > 0 && !filters.hazardTypes.includes(event.type)) return false
     if (filters.searchQuery) {
@@ -197,12 +205,32 @@ export function HazardMap() {
       if (!title.includes(query) && !location.includes(query)) return false
     }
     return true
-  })
-
-  const hazardTypes = [...new Set(events.map(e => e.type))].sort()
+  }).slice(0, 300)
 
   return (
     <div className="h-full flex flex-col">
+      <div className="bg-gradient-to-r from-primary-900 to-primary-700 -mx-4 -mt-4 p-6 sm:p-8 sm:-mx-8 sm:-mt-8 shadow-md rounded-b-2xl sm:rounded-b-3xl mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-white/10 backdrop-blur-md rounded-xl">
+              <Globe className="w-8 h-8 text-primary-50" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                Global Hazard Map
+              </h1>
+              <p className="text-primary-100 mt-1 flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-success-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-success-500"></span>
+                </span>
+                Live Intelligence Feed
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
         <div className="flex flex-col sm:flex-row gap-3 flex-1">
           <div className="relative flex-1 max-w-md">
@@ -227,26 +255,20 @@ export function HazardMap() {
               <option value="30d">Last 30 days</option>
             </select>
           </div>
-          <div className="flex flex-wrap gap-1">
-            {hazardTypes.map((type) => (
-              <button
-                key={type}
-                onClick={() => setFilters(prev => ({
-                  ...prev,
-                  hazardTypes: prev.hazardTypes.includes(type)
-                    ? prev.hazardTypes.filter(t => t !== type)
-                    : [...prev.hazardTypes, type]
-                }))}
-                className={cn(
-                  'badge text-xs px-2 py-1',
-                  filters.hazardTypes.includes(type)
-                    ? `badge-${HAZARD_COLORS[type] || 'surface'}`
-                    : 'badge-surface'
-                )}
-              >
-                {HAZARD_ICONS[type] || HAZARD_ICONS.default} {type}
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <select
+              value={filters.hazardTypes.length === 1 ? filters.hazardTypes[0] : ''}
+              onChange={(e) => {
+                const val = e.target.value;
+                setFilters(prev => ({ ...prev, hazardTypes: val ? [val] : [] }));
+              }}
+              className="input py-2.5 min-w-[170px]"
+            >
+              <option value="">All Hazards</option>
+              {['Earthquake', 'Flood', 'Wildfire', 'Storm', 'Volcano', 'Landslide', 'Drought', 'ExtremeTemperature'].map(type => (
+                <option key={type} value={type}>{HAZARD_ICONS[type]} {type}</option>
+              ))}
+            </select>
           </div>
         </div>
 
@@ -275,58 +297,62 @@ export function HazardMap() {
         </div>
       )}
 
-      <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-0">
-        <div className={cn(
-          'flex-1 lg:w-3/4 h-full min-h-0',
-          sidePanelOpen ? 'lg:w-3/4' : 'lg:w-full'
-        )}>
-          <div className="h-full rounded-xl border border-surface-200 bg-white overflow-hidden shadow-card">
-            {loading ? (
-              <div className="h-full flex items-center justify-center">
-                <LoadingSpinner size="lg" />
-              </div>
-            ) : (
-              <MapComponent
-                events={filteredEvents}
-                selectedEvent={selectedEvent}
-                onEventClick={handleEventClick}
-                filters={filters}
-                reports={reports}
-                selectedReport={selectedReport}
-                onReportClick={handleReportClick}
-              />
-            )}
-          </div>
-        </div>
-
-        <aside
-          className={cn(
-            'lg:w-1/4 h-full flex flex-col transition-all duration-300',
-            sidePanelOpen ? 'block' : 'hidden lg:block w-0 overflow-hidden'
-          )}
+      <div className="flex flex-row items-stretch gap-4 min-h-0">
+        <div
+          className={cn('flex-1 min-w-0 min-h-0', sidePanelOpen ? '' : 'w-full')}
+          style={{ height: 'calc(100vh - 180px)' }}
         >
-          <EventSidePanel
-            events={filteredEvents}
-            selectedEvent={selectedEvent}
-            selectedReport={selectedReport}
-            onClose={() => { setSelectedEvent(null); setSelectedReport(null); }}
-            onEventSelect={handleEventClick}
-            onReportSelect={handleReportClick}
-            loading={loading}
-          />
-        </aside>
+        <div className="h-full min-h-0 rounded-xl border border-surface-200 bg-white overflow-hidden shadow-card">
+          {loading ? (
+            <div className="h-full flex items-center justify-center">
+              <LoadingSpinner size="lg" />
+            </div>
+          ) : (
+            <MapComponent
+              events={filteredEvents}
+              selectedEvent={selectedEvent}
+              onEventClick={handleEventClick}
+              filters={filters}
+              reports={reports}
+              selectedReport={selectedReport}
+              onReportClick={handleReportClick}
+              mapRef={mapRef}
+            />
+          )}
+        </div>
       </div>
 
-      {(!sidePanelOpen || window.innerWidth < 1024) && (selectedEvent || selectedReport) && (
-        <button
-          onClick={() => setSidePanelOpen(true)}
-          className="fixed bottom-4 right-4 z-50 btn-primary shadow-lg lg:hidden"
-          aria-label="Open event details"
-        >
-          <Info className="w-5 h-5 mr-2" />
-          View Details
-        </button>
-      )}
-    </div>
+      <aside
+        className={cn(
+          'w-80 flex-shrink-0 flex flex-col min-h-0 transition-all duration-300',
+          sidePanelOpen ? 'block' : 'hidden'
+        )}
+        style={{ height: 'calc(100vh - 180px)' }}
+      >
+        <EventSidePanel
+          events={filteredEvents}
+          selectedEvent={selectedEvent}
+          selectedReport={selectedReport}
+          onClose={() => { setSelectedEvent(null); setSelectedReport(null); }}
+          onEventSelect={handleEventClick}
+          onReportSelect={handleReportClick}
+          onCenterMap={handleCenterMap}
+          onGetGuidance={handleGetGuidance}
+          loading={loading}
+        />
+      </aside>
+    </div>{/* end flex-row */}
+
+    {(!sidePanelOpen || window.innerWidth < 1024) && (selectedEvent || selectedReport) && (
+      <button
+        onClick={() => setSidePanelOpen(true)}
+        className="fixed bottom-4 right-4 z-50 btn-primary shadow-lg"
+        aria-label="Open event details"
+      >
+        <Info className="w-5 h-5 mr-2" />
+        View Details
+      </button>
+    )}
+  </div>
   )
 }

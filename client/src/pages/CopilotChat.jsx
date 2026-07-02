@@ -18,7 +18,7 @@ export function CopilotChat() {
     {
       id: 'welcome',
       role: 'assistant',
-      content: `Welcome to Disaster Intelligence Copilot. I'm your AI assistant grounded in official disaster guidelines and real-time hazard data. 
+      content: `Welcome to Disaster Intelligence, powered by Gemini. I'm your AI assistant grounded in official disaster guidelines and real-time hazard data. 
 
 I can help you with:
 • **Safety guidance** from NDMA and official sources
@@ -107,10 +107,10 @@ What would you like to know?`,
       <div className="mb-4">
         <h1 className="text-2xl font-bold text-surface-900 flex items-center gap-2">
           <Sparkles className="w-6 h-6 text-primary-600" />
-          Ask the Copilot
+          Ask Gemini
         </h1>
         <p className="text-surface-500 mt-1">
-          Get grounded guidance from official disaster documents and real-time hazard data
+          Get grounded guidance from official disaster documents and real-time hazard data — powered by <strong>Google Gemini</strong>
         </p>
       </div>
 

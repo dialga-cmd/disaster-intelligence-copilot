@@ -162,7 +162,7 @@ async function seedReports() {
 async function seedKnowledgeChunks() {
   console.log('📚 Seeding knowledge chunks...')
   
-  const model = genAI.getGenerativeModel({ model: 'text-embedding-004' })
+  const model = genAI.getGenerativeModel({ model: 'gemini-embedding-001' })
   
   const knowledgeBase = [
     {
@@ -207,7 +207,7 @@ async function seedKnowledgeChunks() {
     },
     {
       source: 'Red Cross Emergency Communication Plan',
-      text: 'Family emergency communication plan: Choose out-of-area contact. Ensure everyone knows contact number. Text don\\'t call - texts more likely to get through. Designate meeting places: one near home, one outside neighborhood. Practice plan twice yearly. Keep important documents in waterproof container.',
+      text: `Family emergency communication plan: Choose out-of-area contact. Ensure everyone knows contact number. Text don't call - texts more likely to get through. Designate meeting places: one near home, one outside neighborhood. Practice plan twice yearly. Keep important documents in waterproof container.`,
       tags: ['communication', 'family-plan', 'preparedness'],
     },
   ]

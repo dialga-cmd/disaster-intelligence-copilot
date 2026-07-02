@@ -19,6 +19,29 @@ An AI-powered decision intelligence platform for public safety and disaster resp
 - **External APIs**: NASA EONET, USGS Earthquakes, ReliefWeb (all free, no keys)
 - **Maps**: Leaflet + OpenStreetMap (free, no key)
 
+## 🌐 Vercel Deployment
+
+This repo is now set up for a single Vercel deployment:
+
+- Frontend: Vite build output from `client/dist`
+- Backend: Express app exposed through Vercel serverless functions under `/api/*`
+- SPA routing: React Router deep links rewrite to `index.html`
+- The client uses relative `/api/*` calls, so you do not need a separate `VITE_API_URL` for this setup.
+
+Required Vercel environment variables:
+
+- `GEMINI_API_KEY`
+- `FIREBASE_SERVICE_ACCOUNT`
+- Any Firebase client-side values used by `client/.env`
+
+Recommended Vercel project settings:
+
+1. Import the repository root as the project.
+2. Keep the default branch you want to deploy from.
+3. Build command: `npm run build --workspace=client`.
+4. Output directory: `client/dist`.
+5. Do not override the root directory unless you also move `vercel.json` and the `api/` folder.
+
 ## 📋 Prerequisites
 
 - Node.js 18+
@@ -103,6 +126,17 @@ Visit `http://localhost:5173` for frontend, `http://localhost:3001` for API.
 npm run build
 firebase deploy
 ```
+
+### 8. Deploy to Vercel
+
+```bash
+vercel login
+vercel
+```
+
+Use the repo root as the project directory. Vercel will read `vercel.json`, build the client, and serve `/api/*` through the serverless wrapper.
+
+After the first deploy, open the Vercel project settings and add the environment variables listed above for Production, Preview, and Development as needed.
 
 ## 📁 Project Structure
 

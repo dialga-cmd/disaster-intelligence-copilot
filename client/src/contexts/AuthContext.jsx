@@ -66,7 +66,17 @@ export function AuthProvider({ children }) {
       setUserRole(roleFromDb)
       return result.user
     } catch (err) {
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password') {
+      if (err.code === 'auth/configuration-not-found') {
+        setError('Firebase Auth is not enabled. Please enable Email/Password sign-in in your Firebase Console.')
+        throw err
+      }
+
+      if (
+        err.code === 'auth/user-not-found' || 
+        err.code === 'auth/wrong-password' ||
+        err.code === 'auth/invalid-credential' ||
+        err.code === 'auth/invalid-login-credentials'
+      ) {
         try {
           const result = await createUserWithEmailAndPassword(auth, email, password)
           await setDoc(doc(db, 'users', result.user.uid), {
@@ -82,7 +92,8 @@ export function AuthProvider({ children }) {
           throw createErr
         }
       }
-      setError('Invalid credentials. Please try again.')
+      
+      setError(err.message || 'Invalid credentials. Please try again.')
       throw err
     }
   }
@@ -98,6 +109,9 @@ export function AuthProvider({ children }) {
     }
   }
 
+  const isResponder = userRole === 'responder' || userRole === 'admin'
+  const isAdmin = userRole === 'admin'
+
   const value = {
     user,
     userRole,
@@ -106,6 +120,8 @@ export function AuthProvider({ children }) {
     login,
     logout,
     setError,
+    isResponder,
+    isAdmin,
   }
 
   return (

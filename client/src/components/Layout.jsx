@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import {
@@ -17,17 +18,18 @@ import {
 } from 'lucide-react'
 import { LoadingSpinner } from './ui/LoadingSpinner'
 
-export function Layout() {
+export function Layout({ children }) {
   const { user, userRole, logout, loading } = useAuth()
   const navigate = useNavigate()
-  const [sidebarOpen, setSidebarOpen] = React.useState(false)
-  const [userMenuOpen, setUserMenuOpen] = React.useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
 
   const navItems = [
-    { path: '/map', label: 'Hazard Map', icon: MapPin, roles: [] },
-    { path: '/report', label: 'Report Incident', icon: AlertTriangle, roles: [] },
-    { path: '/copilot', label: 'Ask Copilot', icon: Bot, roles: [] },
-    { path: '/dashboard', label: 'Responder Dashboard', icon: BarChart3, roles: ['responder', 'admin'] },
+    { path: '/map',       label: 'Hazard Map',           icon: MapPin,       roles: [] },
+    { path: '/report',    label: 'Report Incident',      icon: AlertTriangle, roles: [] },
+    { path: '/copilot',   label: 'Ask Gemini',           icon: Bot,          roles: [] },
+    { path: '/dashboard', label: 'Responder Dashboard',  icon: BarChart3,    roles: ['responder'] },
+    { path: '/admin',     label: 'Admin Console',        icon: Shield,       roles: ['admin'] },
   ]
 
   const filteredNavItems = navItems.filter(item =>
@@ -58,7 +60,7 @@ export function Layout() {
             <div className="w-8 h-8 rounded-xl bg-primary-600 flex items-center justify-center">
               <Shield className="w-5 h-5 text-white" />
             </div>
-            <span className="font-bold text-lg text-surface-900 hidden sm:block">Disaster Copilot</span>
+            <span className="font-bold text-lg text-surface-900 hidden sm:block">Disaster Gemini</span>
           </NavLink>
           <button
             className="lg:hidden p-2 rounded-lg hover:bg-surface-100"
@@ -102,7 +104,7 @@ export function Layout() {
         </div>
       </aside>
 
-      <div className="lg:pl-64">
+      <div className="lg:pl-64 min-h-screen flex flex-col">
         <header className="sticky top-0 z-40 h-16 bg-white/80 backdrop-blur-sm border-b border-surface-200 lg:h-16">
           <div className="flex h-full items-center justify-between px-4">
             <div className="flex items-center gap-4">
@@ -114,7 +116,7 @@ export function Layout() {
                 <Menu className="w-6 h-6" />
               </button>
               <h1 className="text-lg font-semibold text-surface-900 hidden sm:block">
-                Disaster Intelligence Copilot
+                Disaster Intelligence — Powered by Gemini
               </h1>
             </div>
 
@@ -166,8 +168,8 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="p-4 lg:p-6" id="main-content" tabIndex={-1}>
-          <Outlet />
+        <main className="p-4 lg:p-6 flex-1 flex flex-col h-[calc(100vh-4rem)]" id="main-content" tabIndex={-1}>
+          {children || <Outlet />}
         </main>
       </div>
 
