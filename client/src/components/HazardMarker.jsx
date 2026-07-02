@@ -70,8 +70,7 @@ export function HazardMarker({ event, isSelected, onClick }) {
   const color = HAZARD_COLORS[event.type] || 'surface'
   const urgencyColor = URGENCY_COLORS[event.severity] || 'surface'
   
-  const handleClick = (e) => {
-    e.originalEvent.stopPropagation()
+  const handleClick = () => {
     onClick(event)
   }
 
@@ -79,7 +78,7 @@ export function HazardMarker({ event, isSelected, onClick }) {
     <Marker
       position={[event.geometry.coordinates[1], event.geometry.coordinates[0]]}
       icon={customIcon(event.type, isSelected, event.severity)}
-      onClick={handleClick}
+      eventHandlers={{ click: handleClick }}
     >
       <Popup
         offset={[0, -20]}
@@ -119,8 +118,7 @@ export function CitizenReportMarker({ report, isSelected, onClick }) {
   const urgencyColor = URGENCY_COLORS[urgency] || 'surface'
   const urgencyIcon = URGENCY_ICONS[urgency] || URGENCY_ICONS.default
   
-  const handleClick = (e) => {
-    e.originalEvent.stopPropagation()
+  const handleClick = () => {
     onClick(report)
   }
 
@@ -144,7 +142,7 @@ export function CitizenReportMarker({ report, isSelected, onClick }) {
         iconAnchor: [20, 40],
         popupAnchor: [0, -40],
       })}
-      onClick={handleClick}
+      eventHandlers={{ click: handleClick }}
     >
       <Popup
         offset={[0, -20]}

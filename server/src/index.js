@@ -48,14 +48,16 @@ app.get('/health', (req, res) => {
 app.get('/api/events', async (req, res) => {
   try {
     const timeRange = req.query.timeRange || '24h'
-    const [eonetRes, usgsRes] = await Promise.allSettled([
-      fetchEONETEvents(timeRange),
+    const [gdacsRes, usgsRes, noaaRes] = await Promise.allSettled([
+      fetchGDACSEvents(timeRange),
       fetchUSGSEarthquakes(timeRange),
+      fetchNOAAAlerts(),
     ])
     
     const events = []
-    if (eonetRes.status === 'fulfilled') events.push(...eonetRes.value)
+    if (gdacsRes.status === 'fulfilled') events.push(...gdacsRes.value)
     if (usgsRes.status === 'fulfilled') events.push(...usgsRes.value)
+    if (noaaRes.status === 'fulfilled') events.push(...noaaRes.value)
     
     res.json(events)
   } catch (err) {
@@ -162,7 +164,7 @@ app.post('/api/ai/summarize-event', async (req, res) => {
     const { event } = req.body
     if (!event) return res.status(400).json({ error: 'Event required' })
     
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
     const prompt = `Summarize this disaster event in one clear sentence for the public:
 Title: ${event.title}
 Type: ${event.type}
@@ -196,7 +198,7 @@ app.post('/api/copilot/chat', async (req, res) => {
     // Get relevant live events
     const events = await fetchRelevantEvents(message)
     
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
     
     const systemPrompt = `You are the Disaster Intelligence Copilot, an AI assistant for disaster response.
 Answer ONLY using the provided context. If the context doesn't contain relevant information, say so.
@@ -267,6 +269,41 @@ async function fetchUSGSEarthquakes(timeRange) {
   }
 }
 
+async function fetchNOAAAlerts() {
+  // NOAA/NWS Active Weather Alerts — free, no API key
+  const url = 'https://api.weather.gov/alerts/active?status=actual&message_type=alert&urgency=Immediate,Expected'
+  try {
+    const response = await axios.get(url, {
+      timeout: 10000,
+      headers: { 'User-Agent': 'DisasterIntelligence/1.0 (hackathon)' },
+    })
+    return transformNOAAAlerts(response.data.features || [])
+  } catch (err) {
+    console.warn('NOAA fetch failed:', err.message)
+    return []
+  }
+}
+
+function extractPointFromGeometry(geometries) {
+  if (!geometries || geometries.length === 0) return null
+  // Prefer the most recent geometry entry
+  for (let i = geometries.length - 1; i >= 0; i--) {
+    const g = geometries[i]
+    if (!g.coordinates) continue
+    if (g.type === 'Point') return g
+    // Polygon: use the centroid of the first ring
+    if ((g.type === 'Polygon' || Array.isArray(g.coordinates[0])) && g.coordinates[0]?.length) {
+      const ring = Array.isArray(g.coordinates[0][0]) ? g.coordinates[0] : g.coordinates
+      const lons = ring.map(p => p[0])
+      const lats = ring.map(p => p[1])
+      const centroidLon = (Math.min(...lons) + Math.max(...lons)) / 2
+      const centroidLat = (Math.min(...lats) + Math.max(...lats)) / 2
+      return { ...g, type: 'Point', coordinates: [centroidLon, centroidLat] }
+    }
+  }
+  return null
+}
+
 function transformEONETEvents(events) {
   const HAZARD_CATEGORIES = {
     'Wildfires': 'Wildfire',
@@ -276,6 +313,8 @@ function transformEONETEvents(events) {
     'Landslides': 'Landslide',
     'Drought': 'Drought',
     'Extreme Temperatures': 'ExtremeTemperature',
+    'Sea and Lake Ice': 'ExtremeTemperature',
+    'Earthquakes': 'Earthquake',
   }
   
   return events
@@ -283,7 +322,8 @@ function transformEONETEvents(events) {
     .map(e => {
       const cat = e.categories[0]
       const type = HAZARD_CATEGORIES[cat.title] || cat.title
-      const geom = e.geometries?.[0] || {}
+      const geom = extractPointFromGeometry(e.geometries)
+      if (!geom) return null
       return {
         id: `eonet-${e.id}`,
         source: 'EONET',
@@ -291,15 +331,90 @@ function transformEONETEvents(events) {
         category: cat.title,
         title: e.title,
         description: e.description,
-        geometry: geom.coordinates ? { type: 'Point', coordinates: geom.coordinates } : null,
-        location: geom.coordinates ? `${geom.coordinates[1].toFixed(2)}°, ${geom.coordinates[0].toFixed(2)}°` : 'Unknown',
+        geometry: { type: 'Point', coordinates: geom.coordinates },
+        location: `${geom.coordinates[1].toFixed(2)}°, ${geom.coordinates[0].toFixed(2)}°`,
         date: geom.date ? new Date(geom.date).toISOString() : new Date().toISOString(),
-        magnitude: geom.magnitudeValue ? `${geom.magnitudeValue} ${geom.magnitudeUnit || ''}` : null,
+        magnitude: geom.magnitudeValue ? `${geom.magnitudeValue} ${geom.magnitudeUnit || ''}`.trim() : null,
         severity: estimateSeverity(type, geom.magnitudeValue),
         url: e.sources?.[0]?.url || e.link,
       }
     })
-    .filter(e => e.geometry)
+    .filter(Boolean)
+}
+
+function transformNOAAAlerts(features) {
+  const EVENT_TYPE_MAP = {
+    'Tornado Warning':          'Storm',
+    'Tornado Watch':            'Storm',
+    'Hurricane Warning':        'Storm',
+    'Hurricane Watch':          'Storm',
+    'Tropical Storm Warning':   'Storm',
+    'Tropical Storm Watch':     'Storm',
+    'Severe Thunderstorm':      'Storm',
+    'Flash Flood Warning':      'Flood',
+    'Flash Flood Watch':        'Flood',
+    'Flood Warning':            'Flood',
+    'Flood Watch':              'Flood',
+    'Winter Storm Warning':     'ExtremeTemperature',
+    'Blizzard Warning':         'ExtremeTemperature',
+    'Extreme Cold Warning':     'ExtremeTemperature',
+    'Excessive Heat Warning':   'ExtremeTemperature',
+    'Fire Weather Watch':       'Wildfire',
+    'Red Flag Warning':         'Wildfire',
+    'Tsunami Warning':          'Storm',
+  }
+
+  const SEVERITY_MAP = { Extreme: 'critical', Severe: 'high', Moderate: 'medium', Minor: 'low' }
+
+  return features
+    .filter(f => f.geometry && f.properties)
+    .map(f => {
+      const p = f.properties
+      const eventType = Object.keys(EVENT_TYPE_MAP).find(k => (p.event || '').includes(k))
+      const type = EVENT_TYPE_MAP[eventType] || 'Storm'
+
+      // Extract centroid from polygon geometry
+      let coords = null
+      if (f.geometry.type === 'Point') {
+        coords = f.geometry.coordinates
+      } else if (f.geometry.type === 'Polygon' && f.geometry.coordinates[0]) {
+        const ring = f.geometry.coordinates[0]
+        const lons = ring.map(c => c[0])
+        const lats = ring.map(c => c[1])
+        coords = [
+          (Math.min(...lons) + Math.max(...lons)) / 2,
+          (Math.min(...lats) + Math.max(...lats)) / 2,
+        ]
+      } else if (f.geometry.type === 'MultiPolygon' && f.geometry.coordinates[0]?.[0]) {
+        const ring = f.geometry.coordinates[0][0]
+        const lons = ring.map(c => c[0])
+        const lats = ring.map(c => c[1])
+        coords = [
+          (Math.min(...lons) + Math.max(...lons)) / 2,
+          (Math.min(...lats) + Math.max(...lats)) / 2,
+        ]
+      }
+
+      if (!coords) return null
+
+      return {
+        id: `noaa-${f.id || p.id}`,
+        source: 'NOAA/NWS',
+        type,
+        category: p.event || 'Severe Weather',
+        title: p.headline || p.event,
+        description: p.description?.slice(0, 300) || p.event,
+        geometry: { type: 'Point', coordinates: coords },
+        location: p.areaDesc || `${coords[1].toFixed(2)}°, ${coords[0].toFixed(2)}°`,
+        date: p.effective || p.onset || new Date().toISOString(),
+        magnitude: null,
+        severity: SEVERITY_MAP[p.severity] || 'medium',
+        url: p['@id'],
+        expires: p.expires,
+      }
+    })
+    .filter(Boolean)
+    .slice(0, 100) // cap NOAA alerts
 }
 
 function transformUSGSEvents(features) {
@@ -351,7 +466,7 @@ function estimateEarthquakeSeverity(mag) {
 
 async function analyzeReport(description, photoBase64) {
   try {
-    const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' })
     
     let prompt = `Analyze this citizen disaster report and provide triage:
 Description: "${description}"
@@ -434,7 +549,7 @@ async function getRAGContext(query) {
   if (!db) return null
   
   try {
-    const model = genAI.getGenerativeModel({ model: 'text-embedding-004' })
+    const model = genAI.getGenerativeModel({ model: 'gemini-embedding-001' })
     const embeddingResult = await model.embedContent(query)
     const queryEmbedding = embeddingResult.embedding.values
     
@@ -613,8 +728,10 @@ function getMockAlerts() {
   ]
 }
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`)
-})
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`)
+  })
+}
 
 export default app

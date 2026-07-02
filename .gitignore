@@ -37,6 +37,7 @@ Thumbs.db
 .firebase/
 firebase-debug.log
 firebase-debug.*.log
+*-firebase-adminsdk-*.json
 
 # Test coverage
 coverage/
@@ -54,3 +55,6 @@ temp/
 *.pid
 *.seed
 *.pid.lock
+
+# Firebase Admin SDK
+disaster-intelligence-copilot-firebase-adminsdk-fbsvc-e17ccbfca7.json

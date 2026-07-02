@@ -250,9 +250,22 @@ export function ReportIntake() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-surface-900">Report an Incident</h1>
-        <p className="text-surface-500 mt-1">Help emergency responders by sharing what you're seeing</p>
+      <div className="bg-gradient-to-r from-primary-900 to-primary-700 -mx-4 -mt-4 p-6 sm:p-8 sm:-mx-8 sm:-mt-8 shadow-md rounded-b-2xl sm:rounded-b-3xl mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-white/10 backdrop-blur-md rounded-xl">
+              <AlertTriangle className="w-8 h-8 text-primary-50" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                Report an Incident
+              </h1>
+              <p className="text-primary-100 mt-1 flex items-center gap-2">
+                Help emergency responders by sharing what you're seeing on the ground.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div className="mb-6 flex items-center gap-2">

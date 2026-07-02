@@ -95,6 +95,30 @@ export function ResponderDashboard() {
   const handleAcknowledge = (reportId) => handleStatusChange(reportId, 'acknowledged')
   const handleResolve = (reportId) => handleStatusChange(reportId, 'resolved')
 
+  const handleExport = () => {
+    const rows = [
+      ['ID', 'Timestamp', 'Status', 'Urgency', 'Category', 'Description', 'Location', 'AI Confidence'],
+      ...filteredReports.map(r => [
+        r.id,
+        r.timestamp,
+        r.status || 'pending',
+        r.aiAnalysis?.urgency || '',
+        r.aiAnalysis?.category?.replace(/_/g, ' ') || r.type || '',
+        `"${(r.description || '').replace(/"/g, '""')}"`,
+        r.location?.address || (r.location ? `${r.location.lat},${r.location.lng}` : ''),
+        r.aiAnalysis?.confidence ? `${(r.aiAnalysis.confidence * 100).toFixed(0)}%` : '',
+      ])
+    ]
+    const csv = rows.map(r => r.join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `reports-export-${new Date().toISOString().slice(0,10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const filteredReports = reports
     .filter(r => {
       if (filters.urgency && r.aiAnalysis?.urgency !== filters.urgency) return false
@@ -133,29 +157,39 @@ export function ResponderDashboard() {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 flex items-center gap-2">
-            <Shield className="w-6 h-6 text-primary-600" />
-            Responder Dashboard
-          </h1>
-          <p className="text-surface-500 mt-1">
-            {reports.length} active reports • {alerts.length} surge alerts • Last updated: {format(new Date(), 'HH:mm:ss')}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={fetchData}
-            disabled={loading}
-            className="btn-secondary"
-          >
-            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin-slow')} />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-          <button className="btn-secondary">
-            <Download className="w-4 h-4" />
-            <span className="hidden sm:inline">Export</span>
-          </button>
+      <div className="bg-gradient-to-r from-primary-900 to-primary-700 -mx-4 -mt-4 p-6 sm:p-8 sm:-mx-8 sm:-mt-8 shadow-md rounded-b-2xl sm:rounded-b-3xl mb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-white/10 backdrop-blur-md rounded-xl">
+              <Shield className="w-8 h-8 text-primary-50" />
+            </div>
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                Responder Dashboard
+              </h1>
+              <p className="text-primary-100 mt-1 flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-warning-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-warning-500"></span>
+                </span>
+                {reports.length} active reports • {alerts.length} surge alerts • Last updated: {format(new Date(), 'HH:mm:ss')}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={fetchData}
+              disabled={loading}
+              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg font-medium transition-colors border border-white/20 flex items-center gap-2 backdrop-blur-sm"
+            >
+              <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin-slow')} />
+              <span className="hidden sm:inline">Refresh Data</span>
+            </button>
+            <button onClick={handleExport} className="px-4 py-2 bg-white hover:bg-primary-50 text-primary-900 rounded-lg font-medium transition-colors flex items-center gap-2 shadow-sm">
+              <Download className="w-4 h-4" />
+              <span className="hidden sm:inline">Export List</span>
+            </button>
+          </div>
         </div>
       </div>
 

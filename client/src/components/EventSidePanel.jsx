@@ -43,7 +43,7 @@ const URGENCY_LABELS = {
   low: 'Low',
 }
 
-export function EventSidePanel({ events, selectedEvent, selectedReport, onClose, onEventSelect, onReportSelect, loading }) {
+export function EventSidePanel({ events, selectedEvent, selectedReport, onClose, onEventSelect, onReportSelect, onCenterMap, onGetGuidance, loading }) {
   const [expandedEvent, setExpandedEvent] = useState(null)
   const [aiSummary, setAiSummary] = useState(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
@@ -75,14 +75,14 @@ export function EventSidePanel({ events, selectedEvent, selectedReport, onClose,
 
   if (!selectedEvent && !selectedReport) {
     return (
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         <div className="p-4 border-b border-surface-200">
           <h2 className="text-lg font-semibold text-surface-900">Events & Reports</h2>
           <p className="text-sm text-surface-500 mt-1">
             {events.length} active events • Click an event on the map to view details
           </p>
         </div>
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4">
           {loading ? (
             <div className="flex items-center justify-center h-64">
               <LoadingSpinner size="lg" />
@@ -121,7 +121,7 @@ export function EventSidePanel({ events, selectedEvent, selectedReport, onClose,
   const urgencyLabel = URGENCY_LABELS[urgency] || urgency
 
   return (
-    <div className="flex-1 flex flex-col bg-white rounded-xl border border-surface-200 shadow-card overflow-hidden animate-slide-up">
+    <div className="flex-1 flex flex-col min-h-0 bg-white rounded-xl border border-surface-200 shadow-card overflow-hidden animate-slide-up">
       <div className="flex items-center justify-between p-4 border-b border-surface-200">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl bg-${color}-100`}>
@@ -148,7 +148,7 @@ export function EventSidePanel({ events, selectedEvent, selectedReport, onClose,
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-sm text-surface-600">
             <MapPin className="w-4 h-4 text-surface-400 flex-shrink-0" />
@@ -281,13 +281,19 @@ export function EventSidePanel({ events, selectedEvent, selectedReport, onClose,
 
       <div className="p-4 border-t border-surface-200 bg-surface-50">
         <div className="flex gap-2">
-          <button className="btn-secondary flex-1 btn-sm">
+          <button
+            className="btn-secondary flex-1 btn-sm"
+            onClick={() => onCenterMap && onCenterMap(item)}
+          >
             <MapPin className="w-4 h-4 mr-1" />
             Center on Map
           </button>
-          <button className="btn-primary flex-1 btn-sm">
+          <button
+            className="btn-primary flex-1 btn-sm"
+            onClick={() => onGetGuidance && onGetGuidance(item, isReport)}
+          >
             <Shield className="w-4 h-4 mr-1" />
-            {isReport ? 'View Analysis' : 'Get Guidance'}
+            {isReport ? 'Ask Gemini' : 'Ask Gemini'}
           </button>
         </div>
       </div>
